@@ -224,3 +224,12 @@ void MainWindow::on_tabWidget_currentChanged(int index)
         loadHistory();
     }
 }
+
+void MainWindow::on_pushButton_2_clicked()
+{
+    QSqlQuery query;
+    query.exec("DELETE FROM events"); // 清空数据库里的记录
+    loadHistory(); // 刷新一下表格界面
+    appendLog("🧹 已清空所有历史记录");
+}
+

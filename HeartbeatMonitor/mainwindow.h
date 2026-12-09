@@ -32,6 +32,8 @@ private slots:
     void on_pushButton_clicked();
     void on_tabWidget_currentChanged(int index); // 切页签时刷新历史
 
+    void on_pushButton_2_clicked();
+
 private:
     Ui::MainWindow *ui;
     QUdpSocket *udpSocket;
