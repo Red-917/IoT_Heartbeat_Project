@@ -30,6 +30,7 @@ MainWindow::MainWindow(QWidget *parent)
     checkTimer = new QTimer(this);
     connect(checkTimer, &QTimer::timeout, this, &MainWindow::checkOffline);
     checkTimer->start(1000);
+    initDatabase(); // 初始化数据库
 }
 
 MainWindow::~MainWindow()
@@ -66,21 +67,26 @@ void MainWindow::onReadyRead()
         QJsonObject obj = doc.object();
         QString deviceId = obj["device_id"].toString();
         QString msgType = obj["msg_type"].toString();
-
         if (msgType == "heartbeat") {
-            // 收到心跳，更新界面
-            appendLog("📥 收到心跳: " + deviceId + " (Seq: " + QString::number(obj["seq"].toInt()) + ")");
+            bool wasOnline = m_isOnline.value(deviceId, false);
 
             m_lastSeen[deviceId] = QDateTime::currentDateTime();
             m_isOnline[deviceId] = true;
-
             m_devIp[deviceId] = sender;
             m_devPort[deviceId] = senderPort;
 
+            // 👇 不管怎样，每次都更新界面（刷新最后心跳时间）👇
             updateDeviceTable(deviceId, true);
+
+            // 👇 只有首次上线才写日志和数据库 👇
+            if (!wasOnline) {
+                appendLog("📥 设备首次上线: " + deviceId);
+                addEventToDb(deviceId, "上线", "心跳正常");
+            }
         }
         else if (msgType == "cmd_ack") {
             appendLog("📬 收到 " + deviceId + " 的命令回复! 状态: " + obj["status"].toString());
+            addEventToDb(deviceId, "指令应答", "收到 ACK");
         }
     }
 }
@@ -126,6 +132,7 @@ void MainWindow::checkOffline()
             m_isOnline[devId] = false;          // 标记为离线
             updateDeviceTable(devId, false);    // 更新表格为离线（会变红）
             appendLog("❌ 设备离线: " + devId + " (超时)");
+            addEventToDb(devId, "离线", "超时未收到心跳");
         }
     }
 }
@@ -158,5 +165,62 @@ void MainWindow::on_pushButton_clicked()
     udpSocket->writeDatagram(data, m_devIp[devId], m_devPort[devId]);
     // 4. 记录一下日志
     appendLog("📤 发送命令给 " + devId + ": " + QString(data));
+    addEventToDb(devId, "指令下发", "get_status");
+}
+void MainWindow::initDatabase()
+{
+    db = QSqlDatabase::addDatabase("QSQLITE");
+    db.setDatabaseName("data.db"); // 数据库文件叫 data.db
+
+    if (db.open()) {
+        QSqlQuery query;
+        // 建表
+        query.exec("CREATE TABLE IF NOT EXISTS events ("
+                   "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                   "time VARCHAR(20), "
+                   "device_id VARCHAR(50), "
+                   "event_type VARCHAR(20), "
+                   "detail VARCHAR(200))");
+        appendLog("✅ 数据库加载成功");
+    } else {
+        appendLog("❌ 数据库打开失败");
+    }
 }
 
+void MainWindow::addEventToDb(QString deviceId, QString eventType, QString detail)
+{
+    QSqlQuery query;
+    query.prepare("INSERT INTO events (time, device_id, event_type, detail) VALUES (?, ?, ?, ?)");
+    query.addBindValue(QDateTime::currentDateTime().toString("hh:mm:ss"));
+    query.addBindValue(deviceId);
+    query.addBindValue(eventType);
+    query.addBindValue(detail);
+    query.exec();
+}
+
+void MainWindow::loadHistory()
+{
+    ui->tableWidget_history->setColumnCount(4);
+    ui->tableWidget_history->setHorizontalHeaderLabels(QStringList() << "时间" << "设备ID" << "事件类型" << "详情");
+    ui->tableWidget_history->horizontalHeader()->setStretchLastSection(true);
+    ui->tableWidget_history->setRowCount(0); // 清空旧界面数据
+
+    QSqlQuery query("SELECT time, device_id, event_type, detail FROM events ORDER BY id DESC LIMIT 100");
+    int row = 0;
+    while (query.next()) {
+        ui->tableWidget_history->insertRow(row);
+        ui->tableWidget_history->setItem(row, 0, new QTableWidgetItem(query.value(0).toString()));
+        ui->tableWidget_history->setItem(row, 1, new QTableWidgetItem(query.value(1).toString()));
+        ui->tableWidget_history->setItem(row, 2, new QTableWidgetItem(query.value(2).toString()));
+        ui->tableWidget_history->setItem(row, 3, new QTableWidgetItem(query.value(3).toString()));
+        row++;
+    }
+}
+
+// 切换 Tab 时触发
+void MainWindow::on_tabWidget_currentChanged(int index)
+{
+    if (index == 2) { // 0是总览，1是日志，2是历史记录
+        loadHistory();
+    }
+}

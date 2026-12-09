@@ -6,8 +6,13 @@
 #include <QTimer>
 #include <QJsonObject>
 #include <QTableWidgetItem>
-#include <QHash>
+
+// 👇 数据库相关头文件 👇
+#include <QSqlDatabase>
+#include <QSqlQuery>
+#include <QSqlError>
 #include <QDateTime>
+#include <QHostAddress>
 
 QT_BEGIN_NAMESPACE
 namespace Ui { class MainWindow; }
@@ -22,25 +27,30 @@ public:
     ~MainWindow();
 
 private slots:
-    void onReadyRead();      // 处理收到的UDP数据
-    void checkOffline();     // 定时检查设备是否离线
-
+    void onReadyRead();
+    void checkOffline();
     void on_pushButton_clicked();
+    void on_tabWidget_currentChanged(int index); // 切页签时刷新历史
 
 private:
     Ui::MainWindow *ui;
-    QUdpSocket *udpSocket;   // 监听网络的Socket
-    QTimer *checkTimer;      // 定时器
+    QUdpSocket *udpSocket;
+    QTimer *checkTimer;
 
-    QHash<QString, QDateTime> m_lastSeen;       // 记录设备最后心跳时间
+    QHash<QString, QDateTime> m_lastSeen;
     QHash<QString, bool> m_isOnline;
-
     QHash<QString, QHostAddress> m_devIp;
     QHash<QString, quint16> m_devPort;
 
-    // 设备表相关设置
+    // 👇 新增数据库对象和函数 👇
+    QSqlDatabase db;
+    void initDatabase();
+    void addEventToDb(QString deviceId, QString eventType, QString detail);
+    void loadHistory();
+
     void initTable();
     void updateDeviceTable(QString deviceId, bool isOnline);
     void appendLog(QString text);
 };
+
 #endif // MAINWINDOW_H
