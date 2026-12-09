@@ -1,0 +1,130 @@
+#include "mainwindow.h"
+#include "ui_mainwindow.h"
+#include <QJsonDocument>
+#include <QJsonParseError>
+#include <QHostAddress>
+#include <QDateTime>
+#include <QDebug>
+
+MainWindow::MainWindow(QWidget *parent)
+    : QMainWindow(parent)
+      , ui(new Ui::MainWindow)
+{
+    ui->setupUi(this);
+
+    // 1. 初始化 Socket
+    udpSocket = new QUdpSocket(this);
+    bool ok = udpSocket->bind(QHostAddress("127.0.0.1"), 45454); // 监听45454端口
+    if (ok) {
+        appendLog("✅ 成功监听 45454 端口，等待设备心跳...");
+    } else {
+        appendLog("❌ 端口绑定失败，可能被占用！");
+    }
+    // 接收消息的信号槽连接
+    connect(udpSocket, &QUdpSocket::readyRead, this, &MainWindow::onReadyRead);
+
+    // 2. 初始化表格
+    initTable();
+
+    // 3. 启动定时器（每秒检查一次离线，目前留空）
+    checkTimer = new QTimer(this);
+    connect(checkTimer, &QTimer::timeout, this, &MainWindow::checkOffline);
+    checkTimer->start(1000);
+}
+
+MainWindow::~MainWindow()
+{
+    delete ui;
+}
+
+void MainWindow::initTable()
+{
+    // 设置表头
+    ui->tableWidget->setColumnCount(3);
+    ui->tableWidget->setHorizontalHeaderLabels(QStringList() << "设备ID" << "在线状态" << "最后心跳时间");
+    ui->tableWidget->horizontalHeader()->setStretchLastSection(true); // 最后一列填满
+}
+
+void MainWindow::onReadyRead()
+{
+    // 接收所有等待的数据包
+    while (udpSocket->hasPendingDatagrams()) {
+        QByteArray data;
+        data.resize(udpSocket->pendingDatagramSize());
+        QHostAddress sender;
+        quint16 senderPort;
+        udpSocket->readDatagram(data.data(), data.size(), &sender, &senderPort);
+
+        // 解析 JSON
+        QJsonParseError err;
+        QJsonDocument doc = QJsonDocument::fromJson(data, &err);
+        if (err.error != QJsonParseError::NoError) {
+            appendLog("⚠️ 收到非法 JSON 数据");
+            return;
+        }
+
+        QJsonObject obj = doc.object();
+        QString deviceId = obj["device_id"].toString();
+        QString msgType = obj["msg_type"].toString();
+
+        if (msgType == "heartbeat") {
+            // 收到心跳，更新界面
+            appendLog("📥 收到心跳: " + deviceId + " (Seq: " + QString::number(obj["seq"].toInt()) + ")");
+
+            m_lastSeen[deviceId] = QDateTime::currentDateTime();
+            m_isOnline[deviceId] = true;
+
+            updateDeviceTable(deviceId, true);
+        }
+    }
+}
+
+void MainWindow::updateDeviceTable(QString deviceId, bool isOnline)
+{
+    // 查找表格里是否已经有这个设备了
+    QList<QTableWidgetItem*> items = ui->tableWidget->findItems(deviceId, Qt::MatchExactly);
+
+    QString statusStr = isOnline ? "在线" : "离线";
+    QString timeStr = QDateTime::currentDateTime().toString("HH:mm:ss");
+
+    if (items.isEmpty()) {
+        // 新设备，加一行
+        int row = ui->tableWidget->rowCount();
+        ui->tableWidget->insertRow(row);
+        ui->tableWidget->setItem(row, 0, new QTableWidgetItem(deviceId));
+        ui->tableWidget->setItem(row, 1, new QTableWidgetItem(statusStr));
+        ui->tableWidget->setItem(row, 2, new QTableWidgetItem(timeStr));
+    } else {
+        // 已有设备，更新状态
+        int row = items.first()->row();
+        ui->tableWidget->item(row, 1)->setText(statusStr);
+        ui->tableWidget->item(row, 2)->setText(timeStr);
+
+        // 如果是离线，把文字变红
+        QColor color = isOnline ? Qt::black : Qt::red;
+        ui->tableWidget->item(row, 1)->setForeground(QBrush(color));
+    }
+}
+
+void MainWindow::checkOffline()
+{
+    QDateTime now = QDateTime::currentDateTime();
+
+    // 遍历所有记录过的设备
+    for (auto it = m_lastSeen.begin(); it != m_lastSeen.end(); ++it) {
+        QString devId = it.key();
+        QDateTime lastTime = it.value();
+
+        // 如果这个设备记录的是“在线”，并且距离上一次心跳超过 6 秒
+        if (m_isOnline[devId] == true && lastTime.secsTo(now) > 6) {
+            m_isOnline[devId] = false;          // 标记为离线
+            updateDeviceTable(devId, false);    // 更新表格为离线（会变红）
+            appendLog("❌ 设备离线: " + devId + " (超时)");
+        }
+    }
+}
+void MainWindow::appendLog(QString text)
+{
+    QString timeStr = QDateTime::currentDateTime().toString("HH:mm:ss.zzz");
+    ui->textEdit->append("[" + timeStr + "] " + text);
+}
