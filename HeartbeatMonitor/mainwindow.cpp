@@ -74,7 +74,13 @@ void MainWindow::onReadyRead()
             m_lastSeen[deviceId] = QDateTime::currentDateTime();
             m_isOnline[deviceId] = true;
 
+            m_devIp[deviceId] = sender;
+            m_devPort[deviceId] = senderPort;
+
             updateDeviceTable(deviceId, true);
+        }
+        else if (msgType == "cmd_ack") {
+            appendLog("📬 收到 " + deviceId + " 的命令回复! 状态: " + obj["status"].toString());
         }
     }
 }
@@ -128,3 +134,29 @@ void MainWindow::appendLog(QString text)
     QString timeStr = QDateTime::currentDateTime().toString("HH:mm:ss.zzz");
     ui->textEdit->append("[" + timeStr + "] " + text);
 }
+
+void MainWindow::on_pushButton_clicked()
+{
+    // 1. 看看有没有选中设备
+    int row = ui->tableWidget->currentRow();
+    if (row < 0) {
+        appendLog("⚠️ 请先在表格中点击选中一个设备！");
+        return;
+    }
+
+    QString devId = ui->tableWidget->item(row, 0)->text();
+
+    // 2. 组装命令的 JSON (发一个要求获取状态的命令)
+    QJsonObject cmd;
+    cmd["device_id"] = devId;
+    cmd["msg_type"] = "command";
+    cmd["command"] = "get_status";
+    cmd["seq"] = 1001; // 这里我们先简单写死序号
+
+    // 3. 转成字节数组并通过 UDP 发出去
+    QByteArray data = QJsonDocument(cmd).toJson(QJsonDocument::Compact);
+    udpSocket->writeDatagram(data, m_devIp[devId], m_devPort[devId]);
+    // 4. 记录一下日志
+    appendLog("📤 发送命令给 " + devId + ": " + QString(data));
+}
+

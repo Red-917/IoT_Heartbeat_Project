@@ -25,6 +25,8 @@ private slots:
     void onReadyRead();      // 处理收到的UDP数据
     void checkOffline();     // 定时检查设备是否离线
 
+    void on_pushButton_clicked();
+
 private:
     Ui::MainWindow *ui;
     QUdpSocket *udpSocket;   // 监听网络的Socket
@@ -32,6 +34,9 @@ private:
 
     QHash<QString, QDateTime> m_lastSeen;       // 记录设备最后心跳时间
     QHash<QString, bool> m_isOnline;
+
+    QHash<QString, QHostAddress> m_devIp;
+    QHash<QString, quint16> m_devPort;
 
     // 设备表相关设置
     void initTable();
