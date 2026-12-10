@@ -172,6 +172,8 @@ void MainWindow::on_pushButton_clicked()
 }
 void MainWindow::initDatabase()
 {
+    historyModel = new QSqlQueryModel(this);
+    ui->tableView_history->setModel(historyModel);
     db = QSqlDatabase::addDatabase("QSQLITE");
     db.setDatabaseName("data.db"); // 数据库文件叫 data.db
 
@@ -203,21 +205,7 @@ void MainWindow::addEventToDb(QString deviceId, QString eventType, QString detai
 
 void MainWindow::loadHistory()
 {
-    ui->tableWidget_history->setColumnCount(4);
-    ui->tableWidget_history->setHorizontalHeaderLabels(QStringList() << "时间" << "设备ID" << "事件类型" << "详情");
-    ui->tableWidget_history->horizontalHeader()->setStretchLastSection(true);
-    ui->tableWidget_history->setRowCount(0); // 清空旧界面数据
-
-    QSqlQuery query("SELECT time, device_id, event_type, detail FROM events ORDER BY id DESC LIMIT 100");
-    int row = 0;
-    while (query.next()) {
-        ui->tableWidget_history->insertRow(row);
-        ui->tableWidget_history->setItem(row, 0, new QTableWidgetItem(query.value(0).toString()));
-        ui->tableWidget_history->setItem(row, 1, new QTableWidgetItem(query.value(1).toString()));
-        ui->tableWidget_history->setItem(row, 2, new QTableWidgetItem(query.value(2).toString()));
-        ui->tableWidget_history->setItem(row, 3, new QTableWidgetItem(query.value(3).toString()));
-        row++;
-    }
+historyModel->setQuery("SELECT time AS '时间', device_id AS '设备ID', event_type AS '事件类型', detail AS '详情' FROM events ORDER BY id DESC LIMIT 100");
 }
 
 // 切换 Tab 时触发

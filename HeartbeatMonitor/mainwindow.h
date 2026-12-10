@@ -7,12 +7,14 @@
 #include <QJsonObject>
 #include <QTableWidgetItem>
 
+
 // 👇 数据库相关头文件 👇
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QSqlError>
 #include <QDateTime>
 #include <QHostAddress>
+#include <QSqlQueryModel>
 
 QT_BEGIN_NAMESPACE
 namespace Ui { class MainWindow; }
@@ -40,6 +42,7 @@ private:
     Ui::MainWindow *ui;
     QUdpSocket *udpSocket;
     QTimer *checkTimer;
+    QSqlQueryModel *historyModel;
 
     QHash<QString, QDateTime> m_lastSeen;
     QHash<QString, bool> m_isOnline;
