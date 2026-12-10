@@ -5,6 +5,9 @@
 #include <QHostAddress>
 #include <QDateTime>
 #include <QDebug>
+#include <QFile>
+#include <QTextStream>
+#include <QFileDialog>
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -231,5 +234,31 @@ void MainWindow::on_pushButton_2_clicked()
     query.exec("DELETE FROM events"); // 清空数据库里的记录
     loadHistory(); // 刷新一下表格界面
     appendLog("🧹 已清空所有历史记录");
+}
+
+
+void MainWindow::on_pushButton_3_clicked()
+{
+    QString fileName = QFileDialog::getSaveFileName(this, "保存CSV文件", "HistoryData.csv", "CSV Files (*.csv)");
+    if (fileName.isEmpty()) return;
+
+    QFile file(fileName);
+    if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        file.write("\xEF\xBB\xBF");
+        QTextStream out(&file);
+        out.setCodec("UTF-8");
+        // 写表头
+        // 写表头（加上 QString 强转）
+        out << QString("时间,设备ID,事件类型,详情\n");
+        QSqlQuery query("SELECT time, device_id, event_type, detail FROM events ORDER BY id DESC");
+        while (query.next()) {
+            out << query.value(0).toString() << ","
+                << query.value(1).toString() << ","
+                << query.value(2).toString() << ","
+                << query.value(3).toString() << "\n";
+        }
+        file.close();
+        appendLog("📁 历史记录已成功导出至: " + fileName);
+    }
 }
 
